@@ -2356,8 +2356,9 @@ pub fn unloadModelAnimations(animations: []ModelAnimation) void {
 /// Load sound from file
 pub fn loadSound(fileName: [:0]const u8) RaylibError!Sound {
     const sound = cdef.LoadSound(@as([*c]const u8, @ptrCast(fileName)));
-    const isValid = cdef.IsSoundValid(sound);
-    return if (isValid) sound else RaylibError.LoadSound;
+    // const isValid = cdef.IsSoundValid(sound);
+    // return if (isValid) sound else RaylibError.LoadSound;
+    return sound;
 }
 
 /// Load wave data from file

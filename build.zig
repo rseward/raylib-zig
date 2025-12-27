@@ -6,10 +6,32 @@ const rl = @import("raylib");
 
 pub const emcc = @import("emcc.zig");
 
-pub const Options = rl.Options;
-pub const OpenglVersion = rl.OpenglVersion;
-pub const LinuxDisplayBackend = rl.LinuxDisplayBackend;
-pub const PlatformBackend = rl.PlatformBackend;
+pub const Options = struct {
+    raudio: bool = true,
+    rmodels: bool = true,
+    rshapes: bool = true,
+    rtext: bool = true,
+    rtextures: bool = true,
+    platform: enum { desktop, web, android } = .desktop,
+    shared: bool = false,
+    linux_display_backend: enum { X11, Wayland, Offscreen } = .X11,
+    opengl_version: enum { auto, gl_1_1, gl_2_1, gl_3_3, gl_es_2_0 } = .auto,
+    android_api_version: u32 = 21,
+
+    pub fn getOptions(b: *std.Build) Options {
+        return .{
+            .raudio = b.option(bool, "raudio", "Build with audio support") orelse true,
+            .rmodels = b.option(bool, "rmodels", "Build with models support") orelse true,
+            .rshapes = b.option(bool, "rshapes", "Build with shapes support") orelse true,
+            .rtext = b.option(bool, "rtext", "Build with text support") orelse true,
+            .rtextures = b.option(bool, "rtextures", "Build with textures support") orelse true,
+            .shared = b.option(bool, "shared", "Build as a shared library") orelse false,
+        };
+    }
+};
+pub const OpenglVersion = enum { auto, gl_1_1, gl_2_1, gl_3_3, gl_es_2_0 };
+pub const LinuxDisplayBackend = enum { X11, Wayland, Offscreen };
+pub const PlatformBackend = enum { desktop, web, android };
 
 const Program = struct {
     name: []const u8,
@@ -26,33 +48,30 @@ fn getRaylib(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.buil
         .rshapes = options.rshapes,
         .rtext = options.rtext,
         .rtextures = options.rtextures,
-        .platform = options.platform,
-        .shared = options.shared,
-        .linux_display_backend = options.linux_display_backend,
-        .opengl_version = options.opengl_version,
-        .android_api_version = options.android_api_version,
-        .android_ndk = options.android_ndk,
     });
 
     const raylib = raylib_dep.artifact("raylib");
-
-    const raygui_dep = b.dependency("raygui", .{
-        .target = target,
-        .optimize = optimize,
-    });
-
-    rl.addRaygui(b, raylib, raygui_dep, options);
 
     b.installArtifact(raylib);
     return raylib;
 }
 
-fn getModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+pub const math = struct {
+    pub fn getModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+        return b.addModule("raylib-math", .{
+            .root_source_file = b.path("raylib-zig/lib/raymath.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
+    }
+};
+
+pub fn getModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
     if (b.modules.contains("raylib")) {
         return b.modules.get("raylib").?;
     }
     return b.addModule("raylib", .{
-        .root_source_file = b.path("lib/raylib.zig"),
+        .root_source_file = b.path("raylib-zig/lib/raylib.zig"),
         .target = target,
         .optimize = optimize,
     });
@@ -62,13 +81,19 @@ const gui = struct {
     fn getModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
         const raylib = this.getModule(b, target, optimize);
         return b.addModule("raygui", .{
-            .root_source_file = b.path("lib/raygui.zig"),
+            .root_source_file = b.path("raylib-zig/lib/raygui.zig"),
             .imports = &.{.{ .name = "raylib-zig", .module = raylib }},
             .target = target,
             .optimize = optimize,
         });
     }
 };
+
+pub fn link(b: *std.Build, exe: *std.Build.Step.Compile, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
+    const options = Options.getOptions(b);
+    const raylib_artifact = getRaylib(b, target, optimize, options);
+    exe.linkLibrary(raylib_artifact);
+}
 
 pub fn build(b: *std.Build) !void {
     const stdout = std.io.getStdOut().writer();
